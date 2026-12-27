@@ -1,0 +1,64 @@
+name: Watch zotero-onprem
+
+on:
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: zotero-onprem-upstream-watch
+
+jobs:
+  watch:
+    if: github.repository == 'datashrine/zotero-onprem'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report changes since the reviewed upstream commit
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const base = '33cbd6a366f7a7d139ad524187c8e54805c4f51c';
+            const upstream = { owner: 'linuxrrze', repo: 'zotero-onprem' };
+            const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({
+              ...upstream, basehead: `${base}...main`
+            });
+            if (diff.status === 'identical') {
+              core.info('Upstream main matches the reviewed commit.');
+              return;
+            }
+            if (diff.status !== 'ahead') {
+              throw new Error(`Upstream history is ${diff.status}; review the baseline manually.`);
+            }
+
+            // Unpaged comparisons include the newest commit but at most 300 files.
+            const head = diff.commits.at(-1)?.sha;
+            if (!/^[0-9a-f]{40}$/.test(head) || !Array.isArray(diff.files)) {
+              throw new Error('Incomplete upstream comparison.');
+            }
+            const marker = `<!-- zotero-upstream:${base}...${head} -->`;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo, state: 'all', creator: 'github-actions[bot]', per_page: 100
+            });
+            if (issues.some(issue => !issue.pull_request && issue.body?.startsWith(marker))) {
+              core.info('This comparison has already been reported.');
+              return;
+            }
+
+            const files = diff.files;
+            const summary = files.length === 300
+              ? 'at least 300 changed files (API limit)'
+              : `${files.length} changed files, +${files.reduce((n, f) => n + f.additions, 0)} / -${files.reduce((n, f) => n + f.deletions, 0)}`;
+            await github.rest.issues.create({
+              ...context.repo,
+              title: `Review zotero-onprem upstream ${head.slice(0, 12)}`,
+              body: [
+                marker,
+                `Upstream commits: ${diff.ahead_by}; ${summary}.`,
+                `[Compare ${base.slice(0, 12)} to ${head.slice(0, 12)}](https://github.com/${upstream.owner}/${upstream.repo}/compare/${base}...${head})`,
+                'Review licenses, build inputs, schema updates and patch compatibility before changing the pin.'
+              ].join('\n\n')
+            });
