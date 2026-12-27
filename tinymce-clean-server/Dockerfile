@@ -7,7 +7,7 @@ ARG TINYMCE_CLEAN_REPO=https://github.com/zotero/tinymce-clean-server.git
 # Branch, tag or full commit SHA. Pinned to the only commit upstream has had since 2017.
 ARG TINYMCE_CLEAN_REF=5be2a0d367133b728872bee9975beed1c9e74898
 
-RUN apk upgrade --no-cache && apk add --no-cache git
+RUN apk add --no-cache git
 WORKDIR /usr/src/app
 RUN git init -q . \
     && git remote add origin "$TINYMCE_CLEAN_REPO" \
