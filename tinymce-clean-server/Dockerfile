@@ -7,7 +7,7 @@ ARG TINYMCE_CLEAN_REPO=https://github.com/zotero/tinymce-clean-server.git
 # Branch, tag or full commit SHA. Pinned to the only commit upstream has had since 2017.
 ARG TINYMCE_CLEAN_REF=5be2a0d367133b728872bee9975beed1c9e74898
 
-RUN apk add --no-cache git
+RUN apk upgrade --no-cache && apk add --no-cache git
 WORKDIR /usr/src/app
 RUN git init -q . \
     && git remote add origin "$TINYMCE_CLEAN_REPO" \
@@ -19,6 +19,8 @@ RUN git init -q . \
 COPY package-lock.json ./
 RUN npm ci --omit=dev \
     && chown -R node:node /usr/src/app
+# The runtime is plain node. npm is only needed to install and carries its own advisories.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 USER node
 EXPOSE 16342
